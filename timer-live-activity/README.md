@@ -39,12 +39,12 @@ To update the blueprint later, replace the file and reload automations again. Au
 
 1. Open the blueprint and select **Create automation**.
 2. Pick the **Timer** and one or more **Phones**.
-3. Optionally, change the settings in the Look, Texts and Tap sections (see below).
+3. Optionally, change the settings in the Look, Texts, Tap and Advanced sections (see below).
 4. Save. Start the timer to see the Live Activity.
 
 Create one automation per timer.
 
-If you used a manual notify action for this timer before, turn that automation off. The blueprint uses the same tag (`activity_<timer name>`, e.g. `activity_tumble_dryer`), so the two would update the same card.
+If you used a manual notify action for this timer before, turn that automation off. The blueprint uses the same tag by default (`activity_<timer name>`, e.g. `activity_tumble_dryer`), so the two would update the same card. If your manual action used another tag, enter it under **Advanced → Tag**.
 
 ## Options
 
@@ -68,7 +68,12 @@ If you used a manual notify action for this timer before, turn that automation o
 
 ### Tap
 
-- **What opens on tap:** a path in Home Assistant such as `/lovelace/laundry`. If empty, tapping opens the timer's dialog.
+- **What opens on tap:** the timer's dialog (the default), or a path you enter.
+- **Path to open:** used only with "A path I enter below". A path in Home Assistant such as `/lovelace/laundry`, or a full `https://` address. If empty, tapping opens the app's default view.
+
+### Advanced
+
+- **Tag:** identifies the Live Activity; every notification with the same tag updates the same card. If empty, `activity_` followed by the timer's name is used, e.g. `activity_tumble_dryer`. Use letters, numbers, `-` and `_` only, up to 64 characters; other characters become `_`. Give each timer its own tag, or two timers will share one card.
 
 ## Limitations
 
@@ -85,6 +90,7 @@ If you used a manual notify action for this timer before, turn that automation o
 - **Nothing appears:** check that Live Activities are on in the app's settings, and that the phone is selected in the automation. Open the automation's **Traces** to see whether it ran and what it sent.
 - **The card doesn't react to a pause or resume:** open the trace for that event. If the automation ran and sent the update, the phone or push delivery held it back. Check that an old manual automation for the same timer is turned off.
 - **The bar jumps back after a resume:** your app or push path doesn't use `timer_start` yet (see Limitations).
+- **A second card appears instead of an update:** Home Assistant updates a card through a token the app reports for it. If it has no token for the tag, it starts a new card. That happens when the app couldn't report the token, for example because the phone had no connection to Home Assistant when the card started (away from home without a remote URL or Home Assistant Cloud). It also happens when the card was closed on the phone, or when an earlier message used another tag. Open the app with the card showing, so it can report the token, and check that no other automation sends to the same tag.
 
 ## Based on
 

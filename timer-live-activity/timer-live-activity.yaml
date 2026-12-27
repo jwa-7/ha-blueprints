@@ -160,11 +160,39 @@ blueprint:
       icon: mdi:gesture-tap
       collapsed: true
       input:
-        tap_url:
+        tap_mode:
           name: What opens on tap
+          default: timer
+          selector:
+            select:
+              mode: dropdown
+              options:
+                - label: The timer's dialog
+                  value: timer
+                - label: A path I enter below
+                  value: custom
+        tap_url:
+          name: Path to open
           description: >-
-            A path in Home Assistant, such as /lovelace/laundry. Leave empty to open
-            the timer's dialog.
+            Used only with "A path I enter below": a path in Home Assistant such as
+            /lovelace/laundry, or a full https:// address. Leave empty to open the
+            app's default view.
+          default: ""
+          selector:
+            text: {}
+    advanced:
+      name: Advanced
+      icon: mdi:cog
+      collapsed: true
+      input:
+        custom_tag:
+          name: Tag
+          description: >-
+            Identifies the Live Activity: every notification with the same tag
+            updates the same card. Leave empty to use activity_ followed by the
+            timer's name, e.g. activity_tumble_dryer. Use letters, numbers, - and
+            _ only, up to 64 characters; other characters become _. Give each timer
+            its own tag.
           default: ""
           selector:
             text: {}
@@ -217,13 +245,18 @@ variables:
   done_text: !input done_text
   done_badge: !input done_badge
   done_minutes: !input done_minutes
+  tap_mode: !input tap_mode
   tap_url: !input tap_url
+  custom_tag: !input custom_tag
 
   services: >-
     {{ phones | map('device_attr', 'name') | map('slugify')
        | map('regex_replace', '^', 'notify.mobile_app_') | list }}
-  # Same tag as a manual notification for this timer, e.g. activity_tumble_dryer.
-  tag: "{{ ('activity_' ~ timer_entity.split('.')[1])[:64] }}"
+  # The custom tag, or the same tag as a manual notification for this timer, e.g.
+  # activity_tumble_dryer. The app accepts only letters, numbers, - and _, up to 64.
+  tag: >-
+    {{ (((custom_tag | trim) or ('activity_' ~ timer_entity.split('.')[1]))
+        | regex_replace('[^A-Za-z0-9_-]', '_'))[:64] }}
   timer_state: "{{ states(timer_entity) }}"
   kind: >-
     {% if timer_state == 'active' %}running
@@ -238,13 +271,15 @@ variables:
   name: >-
     {{ title_in if title_in | trim
        else (state_attr(timer_entity, 'friendly_name') or timer_entity) }}
+  # An empty url sends no url at all, so the app opens its default view.
   url: >-
-    {{ tap_url | trim if tap_url | trim
-       else '/?more-info-entity-id=' ~ timer_entity }}
+    {{ '/?more-info-entity-id=' ~ timer_entity if tap_mode == 'timer'
+       else tap_url | trim }}
   base_data: >-
     {% set d = dict(tag=tag, live_update=true,
                     notification_icon=icon_in or state_attr(timer_entity, 'icon') or 'mdi:timer-outline',
-                    progress_bar_direction=bar_direction, url=url, clickAction=url) %}
+                    progress_bar_direction=bar_direction) %}
+    {% if url %}{% set d = dict(d, url=url, clickAction=url) %}{% endif %}
     {% if icon_color | trim %}{% set d = dict(d, notification_icon_color=icon_color | trim) %}{% endif %}
     {% if bar_color | trim %}{% set d = dict(d, progress_bar_color=bar_color | trim) %}{% endif %}
     {{ d }}
