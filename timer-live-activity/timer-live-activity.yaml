@@ -1,0 +1,360 @@
+blueprint:
+  name: Timer as a Live Activity on iPhone
+  description: >-
+    Shows a Home Assistant timer on the lock screen and in the Dynamic Island of
+    your iPhone as a Live Activity. When the timer starts, a countdown with a
+    progress bar appears. The bar keeps its place when you pause, resume or change
+    the timer. While the timer is paused, the card shows the time left and a frozen
+    bar. When the timer finishes, a "Done" card stays for the minutes you choose;
+    when it is cancelled, the card closes at once.
+
+
+    Requirements: Home Assistant 2026.7 or later and the Home Assistant app on
+    iOS 17.2 or later with Live Activities turned on. The bar keeps its place after
+    a resume or a time change only with an app version that supports `timer_start`;
+    older versions ignore it and start the bar from the moment it is drawn. iOS ends
+    a Live Activity after 8 hours at most.
+
+
+    Based on "Show a running job on your phone's lock screen" by OtonomEv (MIT licence).
+  domain: automation
+  homeassistant:
+    min_version: 2026.7.0
+  input:
+    timer_entity:
+      name: Timer
+      description: The timer to show on your phones.
+      selector:
+        entity:
+          filter:
+            - domain: timer
+    phones:
+      name: Phones
+      description: The phones with the Home Assistant app that show the Live Activity.
+      selector:
+        device:
+          multiple: true
+          filter:
+            - integration: mobile_app
+    look:
+      name: Look
+      icon: mdi:palette
+      collapsed: true
+      input:
+        title:
+          name: Title
+          description: >-
+            The heading of the card. Leave empty to use the timer's name. Keep it
+            short; the lock screen has little room.
+          default: ""
+          selector:
+            text: {}
+        icon:
+          name: Icon
+          description: Leave empty to use the timer's icon, or mdi:timer-outline if it has none.
+          default: ""
+          selector:
+            icon: {}
+        icon_color:
+          name: Icon colour
+          description: >-
+            A hex colour such as #FF9800. Leave empty for the app's default blue.
+          default: ""
+          selector:
+            text: {}
+        bar_color:
+          name: Progress bar colour
+          description: A hex colour such as #FF9800. Leave empty to use the icon colour.
+          default: ""
+          selector:
+            text: {}
+        done_icon_color:
+          name: Icon colour when finished
+          description: >-
+            A hex colour such as #4CAF50 for the "Done" card. Leave empty to keep
+            the icon colour above.
+          default: ""
+          selector:
+            text: {}
+        done_bar_color:
+          name: Progress bar colour when finished
+          description: >-
+            A hex colour such as #4CAF50 for the "Done" card. Leave empty to keep
+            the bar colour above (or, if that is empty too, to follow the icon
+            colour when finished).
+          default: ""
+          selector:
+            text: {}
+        bar_direction:
+          name: Progress bar direction
+          description: >-
+            Increasing fills the bar as time passes; decreasing drains it, showing
+            the time that is left.
+          default: increasing
+          selector:
+            select:
+              mode: dropdown
+              options:
+                - label: Increasing (fills up)
+                  value: increasing
+                - label: Decreasing (drains)
+                  value: decreasing
+    texts:
+      name: Texts
+      icon: mdi:text
+      collapsed: true
+      input:
+        show_end_time:
+          name: Show the end time
+          description: Shows the time the timer ends (e.g. ⇥ 14:30) next to the countdown.
+          default: true
+          selector:
+            boolean: {}
+        running_text:
+          name: Text when the timer starts
+          description: >-
+            Shown in the alert when the timer starts and on Android. While the
+            countdown runs, iOS shows the countdown instead. {end} becomes the end
+            time.
+          default: Ends at {end}
+          selector:
+            text: {}
+        paused_text:
+          name: Text while paused
+          description: >-
+            Shown below the title while the timer is paused. {remaining} becomes
+            the time left.
+          default: Paused - 🕒 {remaining}
+          selector:
+            text: {}
+        done_text:
+          name: Text when the timer finishes
+          default: Done
+          selector:
+            text: {}
+        done_badge:
+          name: Shown on the right when the timer finishes
+          description: What the "Done" card shows where the end time was.
+          default: time
+          selector:
+            select:
+              mode: dropdown
+              options:
+                - label: Finish time with an hourglass (⌛ 14:32)
+                  value: time
+                - label: 100%
+                  value: percent
+                - label: Finish time with a finish flag (🏁 14:32)
+                  value: flag
+        done_minutes:
+          name: Minutes the "Done" card stays
+          description: Choose 0 to close the card as soon as the timer finishes.
+          default: 5
+          selector:
+            number:
+              min: 0
+              max: 60
+              unit_of_measurement: min
+    tap:
+      name: Tap
+      icon: mdi:gesture-tap
+      collapsed: true
+      input:
+        tap_url:
+          name: What opens on tap
+          description: >-
+            A path in Home Assistant, such as /lovelace/laundry. Leave empty to open
+            the timer's dialog.
+          default: ""
+          selector:
+            text: {}
+
+# A new timer event cancels a pending "Done" card, so a timer started again in
+# the meantime is not cleared.
+mode: restart
+
+triggers:
+  - trigger: event
+    event_type:
+      - timer.started
+      - timer.restarted
+      - timer.changed
+    event_data:
+      entity_id: !input timer_entity
+    id: running
+  - trigger: event
+    event_type: timer.paused
+    event_data:
+      entity_id: !input timer_entity
+    id: paused
+  - trigger: event
+    event_type: timer.finished
+    event_data:
+      entity_id: !input timer_entity
+    id: finished
+  - trigger: event
+    event_type: timer.cancelled
+    event_data:
+      entity_id: !input timer_entity
+    id: cancelled
+  - trigger: homeassistant
+    event: start
+    id: ha_start
+
+variables:
+  timer_entity: !input timer_entity
+  phones: !input phones
+  title_in: !input title
+  icon_in: !input icon
+  icon_color: !input icon_color
+  bar_color: !input bar_color
+  done_icon_color: !input done_icon_color
+  done_bar_color: !input done_bar_color
+  bar_direction: !input bar_direction
+  show_end_time: !input show_end_time
+  running_text: !input running_text
+  paused_text: !input paused_text
+  done_text: !input done_text
+  done_badge: !input done_badge
+  done_minutes: !input done_minutes
+  tap_url: !input tap_url
+
+  services: >-
+    {{ phones | map('device_attr', 'name') | map('slugify')
+       | map('regex_replace', '^', 'notify.mobile_app_') | list }}
+  # Same tag as a manual notification for this timer, e.g. activity_tumble_dryer.
+  tag: "{{ ('activity_' ~ timer_entity.split('.')[1])[:64] }}"
+  timer_state: "{{ states(timer_entity) }}"
+  kind: >-
+    {% if timer_state == 'active' %}running
+    {%- elif timer_state == 'paused' %}paused
+    {%- elif trigger.id == 'finished' %}finished
+    {%- else %}clear{% endif %}
+  # Only the resend after a restart of Home Assistant is quiet. iOS delivers a
+  # silent update at low priority and may hold it back for a long time, so a
+  # pause, resume or time change must not be silent.
+  quiet: "{{ trigger.id == 'ha_start' }}"
+
+  name: >-
+    {{ title_in if title_in | trim
+       else (state_attr(timer_entity, 'friendly_name') or timer_entity) }}
+  url: >-
+    {{ tap_url | trim if tap_url | trim
+       else '/?more-info-entity-id=' ~ timer_entity }}
+  base_data: >-
+    {% set d = dict(tag=tag, live_update=true,
+                    notification_icon=icon_in or state_attr(timer_entity, 'icon') or 'mdi:timer-outline',
+                    progress_bar_direction=bar_direction, url=url, clickAction=url) %}
+    {% if icon_color | trim %}{% set d = dict(d, notification_icon_color=icon_color | trim) %}{% endif %}
+    {% if bar_color | trim %}{% set d = dict(d, progress_bar_color=bar_color | trim) %}{% endif %}
+    {{ d }}
+
+  end_ts: "{{ as_timestamp(state_attr(timer_entity, 'finishes_at'), 0) | int }}"
+  duration_s: >-
+    {{ (as_timedelta(state_attr(timer_entity, 'duration') or '0:00:00')
+        or timedelta()).total_seconds() | int }}
+  # The moment the timer would have started if it had never been paused, so the
+  # bar keeps its place after a resume or a time change.
+  start_ts: "{{ end_ts - duration_s }}"
+  end_hm: "{{ end_ts | timestamp_custom('%H:%M') }}"
+  running_msg: "{{ running_text | replace('{end}', end_hm) }}"
+  running_data: >-
+    {% set d = dict(base_data, chronometer=true, when=end_ts, when_relative=false,
+                    timer_start=start_ts, silent=quiet, alert_once=quiet) %}
+    {# ⇥ (U+21E5) is a text symbol, not an emoji, so it takes the text colour. #}
+    {% if show_end_time %}{% set d = dict(d, critical_text='⇥ ' ~ end_hm) %}{% endif %}
+    {{ d }}
+
+  remaining_s: >-
+    {{ (as_timedelta(state_attr(timer_entity, 'remaining') or '0:00:00')
+        or timedelta()).total_seconds() | int }}
+  remaining_text: "{{ (state_attr(timer_entity, 'remaining') or '') | regex_replace('^0:', '') }}"
+  paused_msg: "{{ paused_text | replace('{remaining}', remaining_text) }}"
+  # No countdown while paused: a fixed bar at the elapsed share of the time.
+  # ⏸ (U+23F8, without U+FE0F) takes the place of the end time; without a
+  # critical_text, iOS would show the bar's percentage there.
+  paused_data: >-
+    {{ dict(base_data, progress=[duration_s - remaining_s, 0] | max,
+            progress_max=[duration_s, 1] | max, critical_text='⏸',
+            silent=quiet, alert_once=quiet) }}
+
+  # ⌛ (U+231B) and 🏁 (U+1F3C1) show as emoji on iOS and Android. The finish
+  # time is now(), not the event's finished_at, which is the planned end when the
+  # timer is finished early.
+  done_badge_text: >-
+    {% if done_badge == 'percent' %}100%
+    {%- else %}{{ '🏁' if done_badge == 'flag' else '⌛' }} {{ now().strftime('%H:%M') }}{% endif %}
+  # Empty finished colours keep the colours used while running.
+  done_data: >-
+    {% set d = dict(base_data, progress=1, progress_max=1, critical_text=done_badge_text,
+                    silent=false, alert_once=false) %}
+    {% if done_icon_color | trim %}{% set d = dict(d, notification_icon_color=done_icon_color | trim) %}{% endif %}
+    {% if done_bar_color | trim %}{% set d = dict(d, progress_bar_color=done_bar_color | trim) %}{% endif %}
+    {{ d }}
+
+conditions:
+  - condition: template
+    value_template: "{{ services | count > 0 }}"
+
+actions:
+  - choose:
+      - conditions: "{{ kind == 'running' and end_ts > now().timestamp() }}"
+        sequence:
+          - repeat:
+              for_each: "{{ services }}"
+              sequence:
+                - action: "{{ repeat.item }}"
+                  continue_on_error: true
+                  data:
+                    title: "{{ name }}"
+                    message: "{{ running_msg }}"
+                    data: "{{ running_data }}"
+      - conditions: "{{ kind == 'paused' }}"
+        sequence:
+          - repeat:
+              for_each: "{{ services }}"
+              sequence:
+                - action: "{{ repeat.item }}"
+                  continue_on_error: true
+                  data:
+                    title: "{{ name }}"
+                    message: "{{ paused_msg }}"
+                    data: "{{ paused_data }}"
+      - conditions: "{{ kind == 'finished' and done_minutes | int(0) > 0 }}"
+        sequence:
+          - repeat:
+              for_each: "{{ services }}"
+              sequence:
+                - action: "{{ repeat.item }}"
+                  continue_on_error: true
+                  data:
+                    title: "{{ name }}"
+                    message: "{{ done_text }}"
+                    data: "{{ done_data }}"
+          - delay:
+              minutes: "{{ done_minutes | int(0) }}"
+          - condition: template
+            value_template: "{{ states(timer_entity) not in ['active', 'paused'] }}"
+          - repeat:
+              for_each: "{{ services }}"
+              sequence:
+                - action: "{{ repeat.item }}"
+                  continue_on_error: true
+                  data:
+                    message: clear_notification
+                    data:
+                      tag: "{{ tag }}"
+    # Cancelled, finished with no "Done" card, or idle after a restart of Home
+    # Assistant: close the card.
+    default:
+      - condition: template
+        value_template: "{{ kind in ['finished', 'clear'] }}"
+      - repeat:
+          for_each: "{{ services }}"
+          sequence:
+            - action: "{{ repeat.item }}"
+              continue_on_error: true
+              data:
+                message: clear_notification
+                data:
+                  tag: "{{ tag }}"
